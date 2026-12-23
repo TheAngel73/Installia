@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   app:
-    runs-on: macos-26
+    runs-on: macos-26-intel   # quelli Apple Silicon di GitHub sono spesso in coda; l'app è comunque per entrambi
     steps:
       - uses: actions/checkout@v5
       - name: Test
