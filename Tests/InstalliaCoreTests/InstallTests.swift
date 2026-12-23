@@ -42,7 +42,7 @@ final class InstallTests: XCTestCase {
     private func build(_ code: URL) async throws -> (Preparer, URL) {
         let preparer = try Preparer(name: "Prova")
         addTeardownBlock { preparer.clean() }
-        return (preparer, try await preparer.build(name: "Prova", code: code, script: "build.sh") { _ in })
+        return (preparer, try await preparer.build(name: "Prova", code: code, script: "build.sh"))
     }
 
     func testBuildsInstallsAndUpdates() async throws {
@@ -50,7 +50,7 @@ final class InstallTests: XCTestCase {
         XCTAssertNil(installer.installed("Prova"))
 
         let (preparer, first) = try await build(project(version: "1.0"))
-        XCTAssertTrue(first.path.hasPrefix(preparer.folder.path))
+        XCTAssertTrue(first.resolvingSymlinksInPath().path.hasPrefix(preparer.folder.resolvingSymlinksInPath().path))
         XCTAssertTrue(try String(contentsOf: preparer.log, encoding: .utf8).contains("opzione --senza-domande"))
         try await installer.install(first, name: "Prova")
         XCTAssertEqual(installer.installed("Prova")?.version, "1.0")
@@ -85,6 +85,17 @@ final class InstallTests: XCTestCase {
         } catch { XCTAssertTrue(error.localizedDescription.contains("non si è compilata")) }
     }
 
+    func testStopsWhenAFeatureIsMissing() async throws {
+        let code = try project(version: "1.0", ending: "echo '  (manca LAME: niente MP3)'")
+        do {
+            _ = try await build(code)
+            XCTFail("Doveva fermarsi")
+        } catch { XCTAssertEqual(error as? Problem, .incomplete("Manca LAME: niente MP3.")) }
+        let preparer = try Preparer(name: "Prova")
+        addTeardownBlock { preparer.clean() }
+        _ = try await preparer.build(name: "Prova", code: code, script: "build.sh", acceptIncomplete: true)
+    }
+
     func testOpensAReleaseAndChecksIt() async throws {
         let app = try await build(project(version: "1.0")).1
         let preparer = try Preparer(name: "Prova")
@@ -110,7 +121,7 @@ final class InstallTests: XCTestCase {
         let code = try await preparer.unpackCode()
         let files = FileManager.default.enumerator(atPath: code.path)?.compactMap { $0 as? String } ?? []
         let recipe = try XCTUnwrap(Recipe(paths: files))
-        let app = try await preparer.build(name: name, code: code, script: recipe.script) { print($0) }
+        let app = try await preparer.build(name: name, code: code, script: recipe.script)
         let installer = Installer(folders: [applications])
         let installed = try await installer.install(app, name: name)
         print("INSTALLATA \(name) \(installed.version ?? "?")")

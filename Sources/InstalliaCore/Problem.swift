@@ -6,7 +6,11 @@ public enum Problem: LocalizedError, Equatable {
     case offline
     case github(Int, String)
     case missingTools
+    /// Lo script ha creato l'app, ma avvisa che le manca qualcosa.
+    case incomplete(String)
     case failed(String)
+
+    public var isIncomplete: Bool { if case .incomplete = self { true } else { false } }
 
     public var errorDescription: String? {
         switch self {
@@ -15,6 +19,8 @@ public enum Problem: LocalizedError, Equatable {
         case .github(let code, let message): "GitHub ha risposto con un errore (\(code)): \(message)"
         case .missingTools:
             "Servono gli strumenti per sviluppatori di Apple (gratuiti). Si è aperta la finestra per installarli: al termine riprova."
+        case .incomplete(let warning):
+            "\(warning) Non l'ho installata, per non farti perdere una funzione."
         case .failed(let message): message
         }
     }

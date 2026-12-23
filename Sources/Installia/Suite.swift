@@ -11,6 +11,8 @@ final class Suite: ObservableObject {
             case idle, waiting
             case working(String)
             case failed(String, log: URL?)
+            /// Compilata, ma senza una funzione: si installa solo se lo si chiede.
+            case incomplete(String)
         }
 
         let app: SuiteApp
@@ -22,7 +24,7 @@ final class Suite: ObservableObject {
         var id: String { app.id }
         var isActive: Bool {
             switch phase {
-            case .idle, .failed: false
+            case .idle, .failed, .incomplete: false
             case .waiting, .working: true
             }
         }
@@ -38,6 +40,7 @@ final class Suite: ObservableObject {
     private let installer = Installer()
     private var queue: [String] = []
     private var isInstalling = false
+    private var acceptedIncomplete: Set<String> = []
 
     var isBusy: Bool { isInstalling || isLoading }
     /// Le app da installare o da aggiornare.
@@ -101,8 +104,9 @@ final class Suite: ObservableObject {
 
     // MARK: - Installazione
 
-    func install(_ ids: [String]) {
+    func install(_ ids: [String], acceptIncomplete: Bool = false) {
         guard !isLoading else { return }
+        if acceptIncomplete { acceptedIncomplete.formUnion(ids) }
         for id in ids where !queue.contains(id) {
             guard entries.contains(where: { $0.id == id && !$0.isActive }) else { continue }
             queue.append(id)
@@ -118,6 +122,7 @@ final class Suite: ObservableObject {
 
     private func installNext(_ id: String) async {
         guard let token, let app = entries.first(where: { $0.id == id })?.app else { return }
+        let acceptIncomplete = acceptedIncomplete.remove(id) != nil
         var log: URL?
         do {
             set(id, .working("Scarico…"))
@@ -133,7 +138,7 @@ final class Suite: ObservableObject {
                 set(id, .working("Compilo, può volerci qualche minuto…"))
                 let code = try await preparer.unpackCode()
                 log = preparer.log
-                ready = try await preparer.build(name: app.name, code: code, script: script) { _ in }
+                ready = try await preparer.build(name: app.name, code: code, script: script, acceptIncomplete: acceptIncomplete)
             }
             log = nil
             set(id, .working("Installo…"))
@@ -143,6 +148,8 @@ final class Suite: ObservableObject {
                 $0.phase = .idle
                 check(&$0)
             }
+        } catch let warning as Problem where warning.isIncomplete {
+            set(id, .incomplete(warning.localizedDescription))
         } catch {
             let hasLog = log.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             let isMissingTools = error as? Problem == .missingTools

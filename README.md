@@ -20,7 +20,7 @@ La prima volta chiede una chiave di GitHub in sola lettura (la pagina per crearl
 Installia guarda tutti i repository dell'utente e mostra quelli che contengono un'app per Mac: le app nuove compaiono da sole.
 
 - Se il repository ha una **release** con un file `.zip`, scarica quello.
-- Altrimenti scarica il **codice** del ramo principale e lo compila con lo script del progetto. Servono i Command Line Tools di Apple: se mancano, Installia ne apre l'installazione.
+- Altrimenti scarica il **codice** del ramo principale e lo compila con lo script del progetto. Servono i Command Line Tools di Apple: se mancano, Installia ne apre l'installazione. Se lo script avvisa che manca un componente, con una riga come `(manca LAME: …)`, Installia si ferma e chiede prima di installare.
 
 Poi chiude l'app se è aperta, la sostituisce in Applicazioni e la riapre. Documenti e impostazioni non vengono toccati.
 

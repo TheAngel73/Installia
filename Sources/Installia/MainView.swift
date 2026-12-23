@@ -153,6 +153,7 @@ private struct EntryRow: View {
                         .foregroundStyle(Theme.link)
                 }
             }
+        case .incomplete(let warning): Text(warning).foregroundStyle(Theme.yellow).textSelection(.enabled)
         case .idle: Text(entry.app.summary).foregroundStyle(Theme.dim).lineLimit(2)
         }
     }
@@ -165,6 +166,11 @@ private struct EntryRow: View {
                 if entry.installed != nil {
                     Button("Apri") { suite.open(entry) }.buttonStyle(.themed).accessibilityLabel("Apri \(entry.app.name)")
                 }
+                if case .incomplete = entry.phase {
+                    Button("Installa comunque") { suite.install([entry.id], acceptIncomplete: true) }
+                        .buttonStyle(.themed)
+                        .disabled(suite.isLoading)
+                }
                 if let title = installTitle {
                     Button(title) { suite.install([entry.id]) }
                         .buttonStyle(.themedPrimary)
@@ -176,7 +182,10 @@ private struct EntryRow: View {
     }
 
     private var installTitle: String? {
-        if case .failed = entry.phase { return "Riprova" }
+        switch entry.phase {
+        case .failed, .incomplete: return "Riprova"
+        default: break
+        }
         switch entry.status {
         case .notInstalled: return "Installa"
         case .updateAvailable: return "Aggiorna"

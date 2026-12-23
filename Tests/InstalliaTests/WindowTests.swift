@@ -29,9 +29,10 @@ final class WindowTests: XCTestCase {
             try entry("Beta", .updateAvailable, installed: "1.1"),
             try entry("Gamma", .notInstalled),
             try entry("Delta", .notInstalled, .working("Compilo, può volerci qualche minuto…")),
+            try entry("Zeta", .updateAvailable, installed: "1.1", .incomplete("Manca LAME: l'esportazione in MP3 non sarà disponibile. Non l'ho installata, per non farti perdere una funzione.")),
             try entry("Epsilon", .notInstalled, .failed("Epsilon non si è compilata. I dettagli sono nel registro.", log: URL(fileURLWithPath: "/tmp/x"))),
         ]
-        XCTAssertEqual(list.pending.map(\.app.name), ["Beta", "Gamma", "Epsilon"])
+        XCTAssertEqual(list.pending.map(\.app.name), ["Beta", "Gamma", "Zeta", "Epsilon"])
         try save(list, "elenco")
     }
 

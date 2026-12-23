@@ -47,7 +47,8 @@ public struct Preparer: Sendable {
     }
 
     /// Esegue lo script del progetto e trova l'app che ha creato.
-    public func build(name: String, code: URL, script: String, onLine: @escaping @Sendable (String) -> Void) async throws -> URL {
+    /// - Parameter acceptIncomplete: accetta l'app anche se lo script avvisa che le manca qualcosa.
+    public func build(name: String, code: URL, script: String, acceptIncomplete: Bool = false) async throws -> URL {
         guard try await Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0 else {
             _ = try? await Shell.run("/usr/bin/xcode-select", ["--install"])
             throw Problem.missingTools
@@ -66,12 +67,21 @@ public struct Preparer: Sendable {
         // Non tutti gli script hanno il permesso di esecuzione: si usa l'interprete della prima riga.
         let result = try await Shell.run(
             Self.interpreter(of: file), [file.path, "--senza-domande"], in: file.deletingLastPathComponent(),
-            environment: environment, onLine: onLine)
+            environment: environment)
         try? result.output.write(to: log, atomically: true, encoding: .utf8)
         guard result.status == 0 else {
             throw Problem.failed("\(name) non si è compilata. I dettagli sono nel registro.")
         }
+        if !acceptIncomplete, let warning = Self.warning(in: result.output) { throw Problem.incomplete(warning) }
         return try findApp(name: name)
+    }
+
+    /// Gli script finiscono senza errori anche quando manca un componente facoltativo, e lo scrivono fra parentesi:
+    /// «(manca LAME: l'esportazione in MP3 non sarà disponibile)».
+    static func warning(in output: String) -> String? {
+        output.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.lowercased().hasPrefix("(manca") && $0.hasSuffix(")") }
+            .map { "M" + $0.dropFirst(2).dropLast() + "." }
     }
 
     static func interpreter(of script: URL) -> String {

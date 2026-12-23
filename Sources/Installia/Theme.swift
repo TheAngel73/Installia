@@ -15,6 +15,7 @@ enum Theme {
     static let accentFill = Color(hex: 0x2d6cc0)
     static let accentHover = Color(hex: 0x3a78c9)
     static let link = Color(hex: 0x8fb8ea)
+    static let yellow = Color(hex: 0xe0b93a)
     static let red = Color(hex: 0xf0837c)
 
     /// Aspetto sempre scuro, anche per menu e finestre di sistema.
