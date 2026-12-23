@@ -16,13 +16,13 @@ final class InstallTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     /// Uno script come quelli della suite, che crea l'app in ~/Library/Caches.
-    private func project(version: String, identifier: String = "prova.app", minimum: String = "12.0", ending: String = "") throws -> URL {
+    private func project(version: String, name: String = "Prova", identifier: String = "prova.app", minimum: String = "12.0", ending: String = "") throws -> URL {
         let code = folder.appendingPathComponent("codice-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: code, withIntermediateDirectories: true)
         let script = """
             #!/bin/bash
             set -euo pipefail
-            app="$HOME/Library/Caches/Prova-build/Prova.app"
+            app="$HOME/Library/Caches/Prova-build/\(name).app"
             mkdir -p "$app/Contents/MacOS"
             cp /usr/bin/true "$app/Contents/MacOS/Prova"
             cat > "$app/Contents/Info.plist" <<P
@@ -39,10 +39,10 @@ final class InstallTests: XCTestCase {
         return code
     }
 
-    private func build(_ code: URL) async throws -> (Preparer, URL) {
-        let preparer = try Preparer(name: "Prova")
+    private func build(_ code: URL, name: String = "Prova") async throws -> (Preparer, URL) {
+        let preparer = try Preparer(name: name)
         addTeardownBlock { preparer.clean() }
-        return (preparer, try await preparer.build(name: "Prova", code: code, script: "build.sh"))
+        return (preparer, try await preparer.build(name: name, code: code, script: "build.sh"))
     }
 
     func testBuildsInstallsAndUpdates() async throws {
@@ -58,6 +58,31 @@ final class InstallTests: XCTestCase {
         try await installer.install(try await build(project(version: "1.1")).1, name: "Prova")
         XCTAssertEqual(installer.installed("Prova")?.version, "1.1")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: applications.path), ["Prova.app"])
+    }
+
+    func testUpdatesADropletOnTheDesktop() async throws {
+        let desktop = folder.appendingPathComponent("Scrivania")
+        try FileManager.default.createDirectory(at: desktop, withIntermediateDirectories: true)
+        let installer = Installer(folders: [applications], desktop: desktop)
+        let files = FileManager.default
+
+        // Se non c'è ancora, va in Applicazioni come le altre.
+        let first = try await build(project(version: "1.0", name: "Convertia"), name: "Convertia").1
+        try await installer.install(first, name: "Convertia")
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: applications.path), ["Convertia.app"])
+
+        // Spostata sulla Scrivania, si aggiorna lì.
+        try files.moveItem(at: applications.appendingPathComponent("Convertia.app"), to: desktop.appendingPathComponent("Convertia.app"))
+        let second = try await build(project(version: "1.1", name: "Convertia"), name: "Convertia").1
+        try await installer.install(second, name: "Convertia")
+        XCTAssertEqual(installer.installed("Convertia")?.version, "1.1")
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: desktop.path), ["Convertia.app"])
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: applications.path), [])
+
+        // Le altre app sulla Scrivania non contano.
+        let other = try await build(project(version: "1.0")).1
+        try files.copyItem(at: other, to: desktop.appendingPathComponent("Prova.app"))
+        XCTAssertNil(installer.installed("Prova"))
     }
 
     func testKeepsTheOldAppWhenTheNewOneIsWrong() async throws {

@@ -24,6 +24,8 @@ Installia guarda tutti i repository dell'utente e mostra quelli che contengono u
 
 Poi chiude l'app se è aperta, la sostituisce in Applicazioni e la riapre. Documenti e impostazioni non vengono toccati.
 
+I droplet (per ora Convertia) si cercano anche sulla Scrivania e, se sono lì, si aggiornano lì.
+
 ### Perché un'app venga riconosciuta
 
 - c'è uno script `crea_app.sh`, oppure `build.sh` insieme a un `Info.plist` o a un'icona `.icns`;

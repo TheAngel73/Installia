@@ -22,22 +22,29 @@ public struct InstalledApp: Equatable, Sendable {
     let minimumSystem: String?
 }
 
-/// Mette le app nella cartella Applicazioni.
+/// Mette le app nella cartella Applicazioni, o le sostituisce dove si trovano già.
 public struct Installer: Sendable {
     /// Dove si cercano le app; si installa nella prima in cui si può scrivere.
     let folders: [URL]
+    let desktop: URL
+    /// I droplet, che di solito si tengono sulla Scrivania: solo questi si cercano anche lì.
+    static let droplets: Set<String> = ["Convertia"]
 
     public init(
         folders: [URL] = [
             URL(fileURLWithPath: "/Applications"),
             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications"),
-        ]
+        ],
+        desktop: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
     ) {
         self.folders = folders
+        self.desktop = desktop
     }
 
+    /// L'app già presente, che si aggiorna dove si trova. Per un droplet la copia sulla Scrivania viene prima delle altre.
     public func installed(_ name: String) -> InstalledApp? {
-        folders.lazy.compactMap { InstalledApp(at: $0.appendingPathComponent("\(name).app")) }.first
+        let places = Self.droplets.contains(name) ? [desktop] + folders : folders
+        return places.lazy.compactMap { InstalledApp(at: $0.appendingPathComponent("\(name).app")) }.first
     }
 
     /// Controlla l'app nuova, chiude quella aperta e la sostituisce. Se qualcosa va storto resta quella di prima.
@@ -48,7 +55,7 @@ public struct Installer: Sendable {
 
         let old = installed(name)
         if let old, old.identifier != new.identifier {
-            throw Problem.failed("In Applicazioni c'è un'altra app che si chiama \(name): non l'ho toccata.")
+            throw Problem.failed("C'è già un'altra app che si chiama \(name): non l'ho toccata.")
         }
         let files = FileManager.default
         let folder = try old?.url.deletingLastPathComponent() ?? writableFolder()
