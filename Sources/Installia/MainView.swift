@@ -82,8 +82,8 @@ private struct ListView: View {
         case (0, 0): return "Tutto installato e aggiornato"
         case (0, 1): return "1 aggiornamento"
         case (0, _): return "\(updates) aggiornamenti"
-        case (1, _): return "1 app da installare"
-        default: return "\(missing) app da installare"
+        case (_, 0): return "\(missing) app da installare"
+        default: return "\(missing) app da installare, \(updates) da aggiornare"
         }
     }
 
@@ -168,7 +168,7 @@ private struct EntryRow: View {
                 }
                 if case .incomplete = entry.phase {
                     Button("Installa comunque") { suite.install([entry.id], acceptIncomplete: true) }
-                        .buttonStyle(.themed)
+                        .buttonStyle(.themedPrimary)
                         .disabled(suite.isLoading)
                 }
                 if let title = installTitle {
@@ -178,12 +178,14 @@ private struct EntryRow: View {
                         .accessibilityLabel("\(title) \(entry.app.name)")
                 }
             }
+            .fixedSize()
         }
     }
 
     private var installTitle: String? {
         switch entry.phase {
-        case .failed, .incomplete: return "Riprova"
+        case .failed: return "Riprova"
+        case .incomplete: return nil
         default: break
         }
         switch entry.status {
@@ -220,7 +222,7 @@ private struct ConnectView: View {
             step(3) {
                 Text("Copia la chiave e incollala qui.")
                 HStack(spacing: 8) {
-                    SecureField("Chiave", text: $suite.typedToken, prompt: Text("github_pat_…"))
+                    SecureField("Chiave", text: $suite.typedToken, prompt: Text("github_pat_…").foregroundColor(Theme.dim.opacity(0.6)))
                         .labelsHidden()
                         .textFieldStyle(.plain)
                         .padding(.horizontal, 9)
@@ -248,7 +250,7 @@ private struct ConnectView: View {
 
     private func step(_ number: Int, @ViewBuilder content: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(number)").font(Theme.font(13, .semibold)).foregroundStyle(Theme.accent)
+            Text("\(number)").font(Theme.font(13, .semibold)).foregroundStyle(Theme.accent).frame(width: 10, alignment: .leading)
             VStack(alignment: .leading, spacing: 8, content: content)
         }
     }

@@ -20,7 +20,7 @@ public enum Problem: LocalizedError, Equatable {
         case .missingTools:
             "Servono gli strumenti per sviluppatori di Apple (gratuiti). Si è aperta la finestra per installarli: al termine riprova."
         case .incomplete(let warning):
-            "\(warning) Non l'ho installata, per non farti perdere una funzione."
+            "\(warning) Non l'ho ancora installata."
         case .failed(let message): message
         }
     }
