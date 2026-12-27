@@ -119,7 +119,7 @@ final class Aggiornatore: NSObject, URLSessionDownloadDelegate {
             if !silenzioso { avviso("Aggiornamento già in corso", "Aspetta che finisca il download o l'installazione.") }
             return
         }
-        guard !repo.isEmpty, let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=30") else {
+        guard !repo.isEmpty, let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=100") else {
             if !silenzioso { avviso("Controllo non disponibile", "Questa copia di \(nomeApp) non sa dove cercare gli aggiornamenti.") }
             return
         }
