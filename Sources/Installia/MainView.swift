@@ -7,7 +7,6 @@ struct MainView: View {
     var body: some View {
         Group {
             switch suite.screen {
-            case .starting: Color.clear
             case .connect: ConnectView(suite: suite)
             case .list: ListView(suite: suite)
             }
@@ -49,7 +48,24 @@ private struct ListView: View {
                     .padding(.vertical, 6)
                 }
             }
+            if !suite.isConnected { connectBar }
         }
+    }
+
+    private var connectBar: some View {
+        VStack(spacing: 0) {
+            Theme.line.frame(height: 1)
+            HStack(spacing: 12) {
+                Text("Per vedere anche le app non ancora pubblicate, collega GitHub.")
+                    .font(Theme.font(12))
+                    .foregroundStyle(Theme.dim)
+                Spacer(minLength: 0)
+                Button("Collega GitHub") { suite.showConnect() }.buttonStyle(.themed).disabled(suite.isBusy)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+        .background(Theme.panel)
     }
 
     private var header: some View {
@@ -91,12 +107,7 @@ private struct ListView: View {
         if suite.isLoading {
             Text("Cerco le tue app su GitHub…").foregroundStyle(Theme.dim)
         } else if suite.problem == nil {
-            VStack(spacing: 12) {
-                Text("Nessuna app trovata").font(Theme.font(15, .semibold))
-                Text("La chiave di GitHub deve poter leggere tutti i tuoi repository.")
-                    .foregroundStyle(Theme.dim)
-                Button("Cambia chiave") { suite.disconnect() }.buttonStyle(.themed)
-            }
+            Text("Nessuna app trovata").font(Theme.font(15, .semibold))
         }
     }
 }
@@ -126,7 +137,8 @@ private struct EntryRow: View {
         if let image = entry.icon {
             Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
         } else {
-            RoundedRectangle(cornerRadius: 11).fill(Theme.raised)
+            RoundedRectangle(cornerRadius: 11).fill(Theme.raised).padding(4)
+                .overlay { Text(entry.app.name.prefix(1)).font(Theme.font(20, .semibold)).foregroundStyle(Theme.dim) }
         }
     }
 
@@ -209,7 +221,7 @@ private struct ConnectView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Collega GitHub").font(Theme.font(20, .semibold)).accessibilityAddTraits(.isHeader)
-                Text("I tuoi repository sono privati: a Installia serve una chiave che le permetta di leggerli. Si fa una volta sola su ogni Mac.")
+                Text("Le app pubblicate si installano senza chiave. Questa serve solo per vedere anche quelle che stanno ancora nei tuoi repository privati.")
                     .foregroundStyle(Theme.dim)
             }
             step(1) {
@@ -235,6 +247,7 @@ private struct ConnectView: View {
                         .disabled(suite.typedToken.isEmpty || suite.isLoading)
                     if suite.isLoading { ProgressView().controlSize(.small) }
                 }
+                Button("Annulla") { suite.cancelConnect() }.buttonStyle(.themed).disabled(suite.isLoading)
             }
             if let problem = suite.problem { Text(problem).foregroundStyle(Theme.red) }
             Text("La chiave può solo leggere e resta nel Portachiavi di questo Mac.")

@@ -4,7 +4,9 @@ import Foundation
 public struct SuiteApp: Identifiable, Sendable {
     /// Da dove si prende l'app.
     public enum Source: Equatable, Sendable {
-        /// Il file zip di una release: si scarica e basta.
+        /// Il file zip nel repository pubblico degli aggiornamenti: non serve la chiave.
+        case published(zip: URL, sha256: String?)
+        /// Il file zip di una release privata: si scarica e basta.
         case release(assetID: Int, sha256: String?)
         /// Nessuna release: si scarica il codice e si compila con lo script del progetto.
         case code(script: String)
@@ -14,12 +16,12 @@ public struct SuiteApp: Identifiable, Sendable {
     public let name: String
     /// Proprietario e nome, come «utente/App».
     public let repository: String
-    public let summary: String
+    public var summary: String
     public let version: String?
     /// Che cosa è pubblicato adesso: il nome della release o il commit. Se cambia, c'è un aggiornamento.
     public let revision: String
     public let source: Source
-    public let icon: Data?
+    public var icon: Data?
 
     public init(
         name: String, repository: String, summary: String, version: String?, revision: String, source: Source, icon: Data?
@@ -58,8 +60,8 @@ public enum Status: Equatable, Sendable {
         let latest = app.version.flatMap(Version.init)
         if let current, let latest, current != latest {
             self = current < latest ? .updateAvailable : .upToDate
-        } else if let receipt, receipt.version == installed, receipt.revision != app.revision {
-            // Stesso numero di versione, ma il codice pubblicato è cambiato.
+        } else if case .code = app.source, let receipt, receipt.version == installed, receipt.revision != app.revision {
+            // Compilata: stesso numero di versione, ma il codice pubblicato è cambiato.
             self = .updateAvailable
         } else {
             self = .upToDate

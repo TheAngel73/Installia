@@ -18,6 +18,7 @@ jobs:
       - name: Test
         run: swift test
         env:
+          INSTALLIA_RETE: 1
           INSTALLIA_IMMAGINI: ${{ runner.temp }}/immagini
       - name: Costruisci
         run: |
@@ -26,6 +27,13 @@ jobs:
           lipo -archs build/Installia.app/Contents/MacOS/Installia
           open build/Installia.app && sleep 5 && pgrep -x Installia
           ditto -c -k --keepParent build/Installia.app Installia.zip
+      # Finge di avere una versione vecchia e la fa aggiornare all'ultima pubblicata. Dipende da GitHub e
+      # dai permessi della macchina, quindi se non riesce non blocca la costruzione.
+      - name: Prova l'aggiornamento automatico
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: scripts/prova_aggiornamento.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:

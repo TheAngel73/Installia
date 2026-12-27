@@ -7,12 +7,16 @@
     <key>CFBundleExecutable</key><string>Installia</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>1.2</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>CFBundleDevelopmentRegion</key><string>it</string>
     <key>CFBundleLocalizations</key><array><string>it</string></array>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <!-- Dove Installia cerca le versioni nuove di se stessa: il suo repository è già pubblico. -->
+    <key>AggiornamentiRepo</key><string>TheAngel73/Installia</string>
+    <key>AggiornamentiTag</key><string>v</string>
+    <key>AggiornamentiZip</key><string>^Installia\.zip$</string>
     <key>NSDesktopFolderUsageDescription</key><string>Installia cerca sulla Scrivania i droplet, come Convertia, per aggiornarli dove li tieni.</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>

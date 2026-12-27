@@ -4,6 +4,8 @@ import SwiftUI
 struct InstalliaApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var suite = Suite()
+    /// La stessa impostazione che usa Aggiornamenti.swift.
+    @AppStorage("AggiornamentiAutomatici") private var checksAtLaunch = true
 
     var body: some Scene {
         Window("Installia", id: "main") {
@@ -16,11 +18,18 @@ struct InstalliaApp: App {
         }
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Controlla aggiornamenti") { Task { await suite.refresh() } }
+                Button("Controlla aggiornamenti…") { delegate.updater.controllaOra(nil) }
+                Toggle("Controlla aggiornamenti all'avvio", isOn: $checksAtLaunch)
+            }
+            CommandGroup(replacing: .newItem) {
+                Button("Aggiorna l'elenco delle app") { Task { await suite.refresh() } }
                     .keyboardShortcut("r")
                     .disabled(suite.screen != .list || suite.isBusy)
-                Button("Scollega GitHub") { suite.disconnect() }
-                    .disabled(suite.screen != .list || suite.isBusy)
+                Divider()
+                Button("Collega GitHub…") { suite.showConnect() }
+                    .disabled(suite.screen != .list || suite.isBusy || suite.isConnected)
+                Button("Scollega GitHub") { Task { await suite.disconnect() } }
+                    .disabled(suite.isBusy || !suite.isConnected)
             }
         }
     }
@@ -29,7 +38,18 @@ struct InstalliaApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor var suite: Suite?
 
+    /// Aggiorna Installia stessa. Le voci del menu le disegna SwiftUI.
+    let updater = Aggiornatore(nomeApp: "Installia")
+
     func applicationWillFinishLaunching(_ notification: Notification) { Theme.install() }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Installia/Installia.log")
+        try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
+        updater.registro = log.path
+        updater.controllaAllAvvio()
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 

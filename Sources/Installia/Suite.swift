@@ -4,7 +4,7 @@ import InstalliaCore
 /// Lo stato della finestra: le app trovate, quali sono installate e che cosa si sta facendo.
 @MainActor
 final class Suite: ObservableObject {
-    enum Screen { case starting, connect, list }
+    enum Screen { case connect, list }
 
     struct Entry: Identifiable {
         enum Phase: Equatable {
@@ -30,17 +30,19 @@ final class Suite: ObservableObject {
         }
     }
 
-    @Published var screen = Screen.starting
+    @Published var screen = Screen.list
     @Published var entries: [Entry] = []
     @Published var typedToken = ""
     @Published private(set) var isLoading = false
+    @Published private(set) var isConnected = false
     @Published var problem: String?
 
-    private var token: String?
+    private var token: String? { didSet { isConnected = token != nil } }
     private let installer = Installer()
     private var queue: [String] = []
     private var isInstalling = false
     private var acceptedIncomplete: Set<String> = []
+    private var hasStarted = false
 
     var isBusy: Bool { isInstalling || isLoading }
     /// Le app da installare o da aggiornare.
@@ -49,57 +51,73 @@ final class Suite: ObservableObject {
     // MARK: - GitHub
 
     func start() async {
-        guard screen == .starting else { return }
+        guard !hasStarted else { return }
+        hasStarted = true
         token = Keychain.read()
-        guard token != nil else {
-            screen = .connect
-            return
-        }
-        screen = .list
         await refresh()
+    }
+
+    /// Cerca le app pubblicate e, se c'è la chiave, anche quelle che si trovano solo nei repository privati.
+    func refresh() async {
+        guard !isBusy else { return }
+        isLoading = true
+        defer { isLoading = false }
+        problem = nil
+        var published: [SuiteApp]?, own: [SuiteApp]?
+        do { published = try await GitHub().publishedApps() } catch { problem = error.localizedDescription }
+        if let token {
+            do { own = try await GitHub(token: token).ownApps() } catch Problem.badToken {
+                Keychain.delete()
+                self.token = nil
+                problem = "La chiave di GitHub è scaduta o è stata revocata. Le app pubblicate funzionano lo stesso; per vedere anche le altre, collega di nuovo GitHub."
+            } catch { problem = error.localizedDescription }
+        }
+        // Senza risposta resta l'elenco di prima.
+        guard published != nil || own != nil else { return }
+        entries = GitHub.merge(published: published ?? [], own: own ?? []).map { app in
+            var app = app
+            if app.summary.isEmpty { app.summary = KnownApps.summary(app.name) }
+            if app.icon == nil { app.icon = KnownApps.icon(app.name) }
+            var entry = Entry(app: app, status: .notInstalled)
+            check(&entry)
+            return entry
+        }
+    }
+
+    func showConnect() {
+        problem = nil
+        typedToken = ""
+        screen = .connect
+    }
+
+    func cancelConnect() {
+        problem = nil
+        typedToken = ""
+        screen = .list
     }
 
     func connect() async {
         let typed = typedToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty, !isLoading else { return }
-        token = typed
-        await refresh()
-        guard screen == .connect, problem == nil else { return }
+        guard !typed.isEmpty, !isBusy else { return }
+        isLoading = true
+        problem = nil
         do {
+            _ = try await GitHub(token: typed).ownApps()
             try Keychain.save(typed)
-            typedToken = ""
-            screen = .list
+            token = typed
+        } catch Problem.badToken {
+            problem = "GitHub non riconosce questa chiave. Controlla di averla copiata tutta."
         } catch { problem = error.localizedDescription }
+        isLoading = false
+        guard problem == nil else { return }
+        cancelConnect()
+        await refresh()
     }
 
-    func disconnect() {
+    func disconnect() async {
         Keychain.delete()
         token = nil
-        entries = []
-        problem = nil
-        screen = .connect
-    }
-
-    func refresh() async {
-        guard let token, !isBusy else { return }
-        isLoading = true
-        defer { isLoading = false }
-        problem = nil
-        do {
-            let apps = try await GitHub(token: token).apps()
-            entries = apps.map { app in
-                var entry = Entry(app: app, status: .notInstalled)
-                check(&entry)
-                return entry
-            }
-        } catch Problem.badToken {
-            if screen == .list { disconnect() }
-            problem = screen == .connect && !typedToken.isEmpty
-                ? "GitHub non riconosce questa chiave. Controlla di averla copiata tutta."
-                : Problem.badToken.localizedDescription
-        } catch {
-            problem = error.localizedDescription
-        }
+        await refresh()
     }
 
     // MARK: - Installazione
@@ -121,7 +139,7 @@ final class Suite: ObservableObject {
     }
 
     private func installNext(_ id: String) async {
-        guard let token, let app = entries.first(where: { $0.id == id })?.app else { return }
+        guard let app = entries.first(where: { $0.id == id })?.app else { return }
         let acceptIncomplete = acceptedIncomplete.remove(id) != nil
         var log: URL?
         do {
@@ -132,7 +150,7 @@ final class Suite: ObservableObject {
 
             let ready: URL
             switch app.source {
-            case .release(_, let sha256):
+            case .release(_, let sha256), .published(_, let sha256):
                 ready = try await preparer.unpackRelease(name: app.name, sha256: sha256)
             case .code(let script):
                 set(id, .working("Compilo, può volerci qualche minuto…"))

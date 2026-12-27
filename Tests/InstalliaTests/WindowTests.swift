@@ -32,6 +32,7 @@ final class WindowTests: XCTestCase {
             try entry("Zeta", .updateAvailable, installed: "1.1", .incomplete("Manca LAME: l'esportazione in MP3 non sarà disponibile. Non l'ho ancora installata.")),
             try entry("Epsilon", .notInstalled, .failed("Epsilon non si è compilata. I dettagli sono nel registro.", log: URL(fileURLWithPath: "/tmp/x"))),
         ]
+        list.entries[2].icon = nil
         XCTAssertEqual(list.pending.map(\.app.name), ["Beta", "Gamma", "Zeta", "Epsilon"])
         try save(list, "elenco")
     }

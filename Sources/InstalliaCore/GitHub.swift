@@ -2,17 +2,72 @@ import Foundation
 
 /// Le poche richieste a GitHub che servono, tutte in sola lettura.
 public final class GitHub: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let token: String
+    /// Il repository pubblico con gli zip di tutta la suite, uno solo per tutte le app.
+    public static let updates = "TheAngel73/aggiornamenti"
+
+    private let token: String?
     private lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
 
-    public init(token: String) { self.token = token }
+    /// Senza chiave si vedono solo le app pubblicate.
+    public init(token: String? = nil) { self.token = token }
 
     deinit { session.finishTasksAndInvalidate() }
 
     // MARK: - Elenco
 
-    /// Le app per Mac fra i repository dell'utente, in ordine alfabetico.
-    public func apps(except excluded: String = "Installia") async throws -> [SuiteApp] {
+    /// Le app pubblicate nel repository degli aggiornamenti: l'ultima versione di ognuna.
+    public func publishedApps(isAppleSilicon: Bool = Machine.isAppleSilicon) async throws -> [SuiteApp] {
+        var releases: [Release] = []
+        for page in 1...20 {
+            let found: [Release] = try await json("/repos/\(Self.updates)/releases?per_page=100&page=\(page)")
+            releases += found
+            if found.count < 100 { break }
+        }
+        return Self.apps(in: releases, isAppleSilicon: isAppleSilicon)
+    }
+
+    /// Le release si chiamano «sequinia-v1.2»; il nome dell'app con le maiuscole è quello dello zip, «Sequinia-1.2.zip».
+    static func apps(in releases: [Release], isAppleSilicon: Bool = Machine.isAppleSilicon) -> [SuiteApp] {
+        var latest: [String: (version: Version, app: SuiteApp)] = [:]
+        for release in releases where release.draft != true && release.prerelease != true {
+            guard let mark = release.tag_name.range(of: "-v", options: .backwards),
+                let version = Version(String(release.tag_name[mark.upperBound...])),
+                // Lo zip può arrivare qualche minuto dopo la release: fino ad allora non conta.
+                let asset = asset(in: release.assets, isAppleSilicon: isAppleSilicon), let zip = asset.browser_download_url
+            else { continue }
+            let key = release.tag_name[..<mark.lowerBound].lowercased()
+            guard key != "installia", asset.name.lowercased().hasPrefix(key) else { continue }
+            if let known = latest[key], known.version >= version { continue }
+            let name = String(asset.name.prefix(key.count))
+            let owner = updates.split(separator: "/")[0]
+            latest[key] = (
+                version,
+                SuiteApp(
+                    name: name, repository: "\(owner)/\(name)", summary: "", version: version.description,
+                    revision: release.tag_name, source: .published(zip: zip, sha256: asset.sha256), icon: nil)
+            )
+        }
+        return latest.values.map(\.app).sorted(by: Self.byName)
+    }
+
+    /// Le app pubblicate, più quelle che si trovano solo nei repository privati.
+    public static func merge(published: [SuiteApp], own: [SuiteApp]) -> [SuiteApp] {
+        func same(_ a: SuiteApp, _ b: SuiteApp) -> Bool { a.name.caseInsensitiveCompare(b.name) == .orderedSame }
+        let completed = published.map { app in
+            var app = app
+            if let own = own.first(where: { same($0, app) }) {
+                app.summary = own.summary
+                app.icon = own.icon
+            }
+            return app
+        }
+        return (completed + own.filter { app in !published.contains { same($0, app) } }).sorted(by: byName)
+    }
+
+    private static func byName(_ a: SuiteApp, _ b: SuiteApp) -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
+
+    /// Le app per Mac fra i repository dell'utente, in ordine alfabetico. Serve la chiave.
+    public func ownApps(except excluded: String = "Installia") async throws -> [SuiteApp] {
         var repositories: [Repository] = []
         for page in 1...20 {
             let found: [Repository] = try await json("/user/repos?affiliation=owner&per_page=100&page=\(page)")
@@ -26,7 +81,7 @@ public final class GitHub: NSObject, URLSessionTaskDelegate, @unchecked Sendable
             for repository in candidates { group.addTask { try await self.app(in: repository) } }
             return try await group.reduce(into: [SuiteApp]()) { if let app = $1 { $0.append(app) } }
         }
-        return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return apps.sorted(by: Self.byName)
     }
 
     private func app(in repository: Repository) async throws -> SuiteApp? {
@@ -90,6 +145,7 @@ public final class GitHub: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         let root = "/repos/\(app.repository)"
         let request =
             switch app.source {
+            case .published(let zip, _): URLRequest(url: zip)
             case .release(let id, _): request("\(root)/releases/assets/\(id)", accept: "application/octet-stream")
             case .code: request("\(root)/tarball/\(app.revision)")
             }
@@ -107,7 +163,7 @@ public final class GitHub: NSObject, URLSessionTaskDelegate, @unchecked Sendable
 
     private func request(_ path: String, accept: String = "application/vnd.github+json") -> URLRequest {
         var request = URLRequest(url: URL(string: "https://api.github.com" + path)!)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.setValue(accept, forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("Installia", forHTTPHeaderField: "User-Agent")
@@ -133,6 +189,7 @@ public final class GitHub: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         guard !(200..<300).contains(code) else { return }
         if code == 401 { throw Problem.badToken }
         let message = (try? JSONDecoder().decode(Message.self, from: body))?.message
+        if code == 429 || (code == 403 && message?.contains("rate limit") == true) { throw Problem.tooManyRequests }
         throw Problem.github(code, message ?? HTTPURLResponse.localizedString(forStatusCode: code))
     }
 
@@ -171,14 +228,16 @@ public final class GitHub: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         struct Entry: Decodable { let path, type: String }
         let tree: [Entry]
     }
-    private struct Release: Decodable {
+    struct Release: Decodable {
         let tag_name: String
+        var draft, prerelease: Bool?
         let assets: [Asset]
     }
     struct Asset: Decodable, Equatable {
         let id: Int
         let name: String
         var digest: String?
+        var browser_download_url: URL?
         var sha256: String? { digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil } }
     }
     private struct Message: Decodable { let message: String }

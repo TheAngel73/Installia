@@ -21,6 +21,8 @@ for file in AppIcon.icns Fonts/inter.woff2 Fonts/inter-LICENSE.txt; do
     # Senza attributi del Finder, che impedirebbero la firma.
     cat "Resources/$file" > "$app/Contents/Resources/$(basename "$file")"
 done
+mkdir -p "$app/Contents/Resources/Suite"
+for file in Resources/Suite/*; do cat "$file" > "$app/Contents/Resources/Suite/$(basename "$file")"; done
 codesign --force --sign - "$app"
 mkdir -p build
 rm -rf build/Installia.app

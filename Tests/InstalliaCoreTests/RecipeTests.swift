@@ -64,6 +64,60 @@ final class RecipeTests: XCTestCase {
         XCTAssertNil(GitHub.asset(in: [silicon], isAppleSilicon: false))
     }
 
+    func testPublishedReleasesDoNotLookAtTheReceipt() {
+        let app = SuiteApp(
+            name: "Prova", repository: "a/Prova", summary: "", version: "1.2", revision: "prova-v1.2",
+            source: .published(zip: URL(string: "https://github.com/x.zip")!, sha256: nil), icon: nil)
+        let receipt = Receipt(revision: "commit", version: "1.2")
+        XCTAssertEqual(Status(app: app, isInstalled: true, installed: "1.2", receipt: receipt), .upToDate)
+        XCTAssertEqual(Status(app: app, isInstalled: true, installed: "1.1", receipt: receipt), .updateAvailable)
+    }
+
+    private func release(_ tag: String, _ zip: String?, draft: Bool = false) -> GitHub.Release {
+        let assets = zip.map { [GitHub.Asset(id: 1, name: $0, browser_download_url: URL(string: "https://github.com/\($0)"))] } ?? []
+        return GitHub.Release(tag_name: tag, draft: draft, prerelease: false, assets: assets)
+    }
+
+    func testFindsTheLatestPublishedVersions() {
+        let apps = GitHub.apps(
+            in: [
+                release("prova-v1.9", "Prova-1.9.zip"), release("prova-v1.10", "Prova-1.10-AppleSilicon.zip"),
+                release("prova-v2.0", nil), release("prova-v3.0", "Prova-3.0.zip", draft: true),
+                release("altra-v1.0", "Altra-1.0.zip"), release("installia-v9", "Installia-9.zip"), release("v1.0", "Boh.zip"),
+            ], isAppleSilicon: true)
+        XCTAssertEqual(apps.map(\.name), ["Altra", "Prova"])
+        XCTAssertEqual(apps.map(\.version), ["1.0", "1.10"])
+        XCTAssertEqual(apps[1].repository, "TheAngel73/Prova")
+    }
+
+    func testPublishedAppsWinOverPrivateOnes() {
+        func own(_ name: String) -> SuiteApp {
+            SuiteApp(name: name, repository: "TheAngel73/\(name)", summary: "Descrizione", version: "9", revision: "x", source: .code(script: "build.sh"), icon: nil)
+        }
+        let published = GitHub.apps(in: [release("prova-v1.0", "Prova-1.0.zip")])
+        let all = GitHub.merge(published: published, own: [own("Prova"), own("Nuova")])
+        XCTAssertEqual(all.map(\.name), ["Nuova", "Prova"])
+        XCTAssertEqual(all[1].version, "1.0")
+        XCTAssertEqual(all[1].summary, "Descrizione")
+    }
+
+    /// Con INSTALLIA_RETE=1 scarica davvero un'app dal repository pubblico.
+    func testDownloadsAPublishedApp() async throws {
+        guard ProcessInfo.processInfo.environment["INSTALLIA_RETE"] != nil else { throw XCTSkip("Prova con la rete spenta") }
+        let github = GitHub()
+        let apps: [SuiteApp]
+        do { apps = try await github.publishedApps(isAppleSilicon: true) } catch Problem.tooManyRequests { throw XCTSkip("Troppe richieste a GitHub") }
+        print("PUBBLICATE", apps.map { "\($0.name) \($0.version ?? "?")" })
+        let app = try XCTUnwrap(apps.first)
+        guard case .published(_, let sha256) = app.source else { return XCTFail("Non è pubblicata") }
+        XCTAssertNotNil(sha256)
+        let preparer = try Preparer(name: app.name)
+        addTeardownBlock { preparer.clean() }
+        try await github.download(app, to: preparer.archive)
+        let found = try await preparer.unpackRelease(name: app.name, sha256: sha256)
+        XCTAssertEqual(InstalledApp(at: found)?.version, app.version)
+    }
+
     func testTokenStaysOnGitHub() {
         var request = URLRequest(url: URL(string: "https://altro.example/file")!)
         request.setValue("Bearer x", forHTTPHeaderField: "Authorization")
